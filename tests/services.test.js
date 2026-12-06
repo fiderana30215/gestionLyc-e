@@ -72,6 +72,67 @@ test('écolage : un trop-perçu annule tout le reçu', () => {
   assert.equal(get(db, 'SELECT COUNT(*) AS n FROM paiements').n, 0);
 });
 
+test('notes : évaluations, saisie, barème, coefficients et bulletin', () => {
+  const { db, maths, classe, eleve } = petiteEcole();
+  const evaluation = appeler(db, 'notes.evaluation.enregistrer', {
+    classe_id: classe,
+    matiere_id: maths,
+    periode: 'Trimestre 1',
+    titre: 'Devoir surveillé',
+    date_evaluation: '2026-11-20',
+    bareme: 20,
+    coefficient: 2,
+  });
+  assert.throws(() => appeler(db, 'notes.notes.enregistrer', {
+    evaluation_id: evaluation,
+    lignes: [{ eleve_id: eleve, note: 21 }],
+  }), /Note.*entre/);
+
+  appeler(db, 'notes.notes.enregistrer', {
+    evaluation_id: evaluation,
+    lignes: [{ eleve_id: eleve, note: 15, appreciation: 'Bon travail' }],
+  });
+  const saisie = appeler(db, 'notes.notes.lire', { evaluation_id: evaluation });
+  assert.equal(saisie.eleves[0].note, 15);
+  assert.equal(saisie.eleves[0].appreciation, 'Bon travail');
+
+  const bulletin = appeler(db, 'notes.bulletin', { classe_id: classe, periode: 'Trimestre 1' });
+  assert.equal(bulletin.matieres.length, 1);
+  assert.equal(bulletin.lignes[0].moyenne_generale, 15);
+  assert.equal(appeler(db, 'notes.evaluations.lister', { classe_id: classe })[0].notes_saisies, 1);
+});
+
+test('bulletin élève : lecture et modification depuis la fiche élève', () => {
+  const { db, maths, classe, eleve } = petiteEcole();
+  const evaluation = appeler(db, 'notes.evaluation.enregistrer', {
+    classe_id: classe,
+    matiere_id: maths,
+    periode: 'Trimestre 1',
+    titre: 'Contrôle',
+    date_evaluation: '2026-11-21',
+    bareme: 20,
+    coefficient: 1,
+  });
+  appeler(db, 'notes.eleve.enregistrer', {
+    eleve_id: eleve,
+    periode: 'Trimestre 1',
+    lignes: [{ evaluation_id: evaluation, note: 12, appreciation: 'Peut mieux faire' }],
+  });
+  const bulletin = appeler(db, 'notes.eleve.bulletin', { eleve_id: eleve, periode: 'Trimestre 1' });
+  assert.equal(bulletin.evaluations[0].note, 12);
+  assert.equal(bulletin.evaluations[0].appreciation, 'Peut mieux faire');
+  assert.equal(bulletin.moyenne_generale, 12);
+
+  appeler(db, 'notes.eleve.enregistrer', {
+    eleve_id: eleve,
+    periode: 'Trimestre 1',
+    lignes: [{ evaluation_id: evaluation, note: 16, appreciation: 'Très bien' }],
+  });
+  const modifie = appeler(db, 'notes.eleve.bulletin', { eleve_id: eleve, periode: 'Trimestre 1' });
+  assert.equal(modifie.evaluations[0].note, 16);
+  assert.equal(modifie.evaluations[0].appreciation, 'Très bien');
+});
+
 test('salaires : vacataire calculé sur l’emploi du temps, fiche payée figée', () => {
   const { db, maths, classe, prof } = petiteEcole();
   appeler(db, 'parametres.enregistrer', { taux_cotisation: 2 });
@@ -91,6 +152,19 @@ test('salaires : vacataire calculé sur l’emploi du temps, fiche payée figée
   assert.deepEqual(appeler(db, 'salaires.generer', { mois: '2026-11', recalculer: true }), { creees: 0, majs: 0 });
   appeler(db, 'salaires.supprimer', { id: fiche.id });
   assert.equal(appeler(db, 'salaires.lister', { mois: '2026-11' }).length, 1);
+});
+
+test('fiche professeur : classes attribuées et historique de paie', () => {
+  const { db, maths, classe, prof } = petiteEcole();
+  appeler(db, 'programme.enregistrer', {
+    classe_id: classe,
+    lignes: [{ matiere_id: maths, heures: 5, professeur_id: prof }],
+  });
+  appeler(db, 'salaires.generer', { mois: '2026-11' });
+  const details = appeler(db, 'professeurs.details', { id: prof });
+  assert.deepEqual(details.classes.map(({ classe: nom, matiere }) => [nom, matiere]), [['6ème A', 'Mathématiques']]);
+  assert.equal(details.historique[0].mois, '2026-11');
+  assert.equal(details.historique[0].statut, 'en_attente');
 });
 
 function verifierEmploiDuTemps(db) {

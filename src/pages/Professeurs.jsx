@@ -3,12 +3,12 @@ import { Plus, FileDown } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { useApp, useDonnees } from '../lib/contexte.jsx';
 import {
-  EnTete, Bouton, BoutonPdf, BoutonIcone, Tableau, Recherche, Choix, Champ, Formulaire,
+  EnTete, Bouton, BoutonPdf, BoutonIcone, Tableau, Recherche, Choix, Champ, Formulaire, Modale, Onglets,
   ActionsLigne, Etiquette, Vide, useSaisie,
 } from '../components/ui.jsx';
 import GrilleSemaine from '../components/GrilleSemaine.jsx';
-import { MODES_PAIEMENT, JOURS } from '../../electron/shared/constants.js';
-import { contient, nomComplet, argent } from '../lib/format.js';
+import { MODES_PAIEMENT, JOURS, libelleMois } from '../../electron/shared/constants.js';
+import { contient, nomComplet, argent, dateCourte } from '../lib/format.js';
 import { listeProfesseurs, ficheProfesseur } from '../pdf/scolarite.js';
 
 function FormProfesseur({ prof, matieres, onFermer, onEnregistre }) {
@@ -105,6 +105,133 @@ function FormProfesseur({ prof, matieres, onFermer, onEnregistre }) {
   );
 }
 
+function FicheProfesseur({ prof, onFermer, onModifier }) {
+  const { params, exporter } = useApp();
+  const { data, erreur } = useDonnees('professeurs.details', { id: prof.id });
+  const [onglet, setOnglet] = useState('identite');
+  const indisponibilites = new Set(prof.indisponibilites);
+  const details = [
+    ['Matricule', prof.matricule],
+    ['Sexe', prof.sexe === 'F' ? 'Féminin' : 'Masculin'],
+    ['Date de naissance', dateCourte(prof.date_naissance)],
+    ['N° CIN', prof.cin],
+    ['Téléphone', prof.telephone],
+    ['E-mail', prof.email],
+    ['Adresse', prof.adresse],
+  ];
+
+  return (
+    <Modale
+      large
+      titre={nomComplet(prof)}
+      onFermer={onFermer}
+      pied={(
+        <>
+          <BoutonPdf onClick={() => exporter(ficheProfesseur(params, prof))}>Fiche en PDF</BoutonPdf>
+          <Bouton variante="primaire" onClick={onModifier}>Modifier le profil</Bouton>
+        </>
+      )}
+    >
+      <Onglets
+        valeur={onglet}
+        onChange={setOnglet}
+        options={[
+          ['identite', 'Identité'],
+          ['affectations', 'Classes et matières'],
+          ['contrat', 'Contrat et paiement'],
+          ['historique', 'Historique'],
+          ['disponibilite', 'Disponibilité'],
+        ]}
+      />
+
+      {onglet === 'identite' && (
+        <div className="fiche">
+          <dl>
+            {details.filter(([, valeur]) => valeur).map(([label, valeur]) => (
+              <div key={label}><dt>{label}</dt><dd>{valeur}</dd></div>
+            ))}
+            <div><dt>Statut</dt><dd><Etiquette ton={prof.statut === 'actif' ? 'vert' : 'neutre'}>{prof.statut === 'actif' ? 'Actif' : 'Inactif'}</Etiquette></dd></div>
+          </dl>
+        </div>
+      )}
+
+      {onglet === 'affectations' && (
+        <>
+          <h3>Matières autorisées</h3>
+          {prof.matieres.length
+            ? <p>{prof.matieres.map((m) => m.nom).join(', ')}</p>
+            : <Vide titre="Aucune matière attribuée"><p>Modifiez le profil pour lui attribuer des matières.</p></Vide>}
+          <h3>Classes et cours au programme</h3>
+          {erreur ? <p className="erreur">{erreur}</p> : !data ? null : (
+            <Tableau
+              lignes={data.classes}
+              vide={<Vide titre="Aucune classe attribuée"><p>Attribuez ce professeur dans le programme des classes.</p></Vide>}
+              colonnes={[
+                { titre: 'Classe', rendu: (ligne) => ligne.classe },
+                { titre: 'Matière', rendu: (ligne) => ligne.matiere },
+                { titre: 'Heures au programme', classe: 'centre', rendu: (ligne) => `${ligne.heures} h / sem.` },
+                { titre: 'Heures planifiées', classe: 'centre', rendu: (ligne) => `${ligne.heures_planifiees} h / sem.` },
+              ]}
+            />
+          )}
+        </>
+      )}
+
+      {onglet === 'contrat' && (
+        <dl className="fiche-details">
+          <div><dt>Type de contrat</dt><dd>{prof.type_contrat === 'permanent' ? 'Permanent' : 'Vacataire'}</dd></div>
+          <div><dt>Rémunération</dt><dd>{prof.type_contrat === 'permanent'
+            ? `${argent(prof.salaire_base, params.monnaie)} / mois`
+            : `${argent(prof.taux_horaire, params.monnaie)} / heure`}</dd></div>
+          <div><dt>Heures maximum par semaine</dt><dd>{prof.heures_max}</dd></div>
+          <div><dt>Date d’embauche</dt><dd>{dateCourte(prof.date_embauche) || '—'}</dd></div>
+          <div><dt>Mode de paiement</dt><dd>{prof.mode_paiement}</dd></div>
+          <div><dt>Compte ou téléphone</dt><dd>{prof.compte || '—'}</dd></div>
+        </dl>
+      )}
+
+      {onglet === 'historique' && (
+        erreur ? <p className="erreur">{erreur}</p> : !data ? null : (
+          <Tableau
+            lignes={data.historique}
+            cle={(ligne) => ligne.mois}
+            vide={<Vide titre="Aucun historique de paie"><p>Les fiches apparaîtront ici après la génération de la paie.</p></Vide>}
+            colonnes={[
+              { titre: 'Période', rendu: (ligne) => libelleMois(ligne.mois) },
+              { titre: 'Contrat', rendu: (ligne) => ligne.type_contrat === 'permanent' ? 'Permanent' : `Vacataire (${ligne.heures} h)` },
+              { titre: 'Base', classe: 'droite', rendu: (ligne) => argent(ligne.base, params.monnaie) },
+              { titre: 'Primes', classe: 'droite', rendu: (ligne) => argent(ligne.primes, params.monnaie) },
+              { titre: 'Retenues', classe: 'droite', rendu: (ligne) => argent(ligne.cotisations + ligne.retenues, params.monnaie) },
+              { titre: 'Net', classe: 'droite', rendu: (ligne) => <strong>{argent(ligne.net, params.monnaie)}</strong> },
+              { titre: 'Paiement', rendu: (ligne) => ligne.statut === 'paye'
+                ? <Etiquette ton="vert">Payé le {dateCourte(ligne.date_paiement)}</Etiquette>
+                : <Etiquette ton="jaune">En attente</Etiquette> },
+            ]}
+          />
+        )
+      )}
+
+      {onglet === 'disponibilite' && (
+        <>
+          <p className="aide">Créneaux marqués « Indisponible » ne sont pas proposés lors de la génération de l’emploi du temps.</p>
+          <GrilleSemaine
+            params={params}
+            classe="disponibilites"
+            cellule={(jour, creneau, ferme) => {
+              const absent = indisponibilites.has(`${jour}-${creneau}`);
+              return (
+                <td className={ferme ? 'ferme' : ''}>
+                  {!ferme && <span className={absent ? 'absent' : 'disponible'}>{absent ? 'Indisponible' : 'Disponible'}</span>}
+                </td>
+              );
+            }}
+          />
+        </>
+      )}
+    </Modale>
+  );
+}
+
 export default function Professeurs() {
   const { params, agir, confirmer, exporter } = useApp();
   const { data: profs, recharger, erreur } = useDonnees('professeurs.lister');
@@ -113,6 +240,8 @@ export default function Professeurs() {
   const [matiere, setMatiere] = useState('');
   const [contrat, setContrat] = useState('');
   const [edition, setEdition] = useState(null);
+  const [fiche, setFiche] = useState(null);
+  const [retourFiche, setRetourFiche] = useState(false);
   if (erreur) return <p className="erreur">{erreur}</p>;
   if (!profs || !matieres) return null;
 
@@ -143,7 +272,7 @@ export default function Professeurs() {
       </div>
       <Tableau
         lignes={filtres}
-        onLigne={setEdition}
+        onLigne={setFiche}
         vide={<Vide titre={profs.length ? 'Aucun professeur ne correspond' : 'Aucun professeur enregistré'} />}
         colonnes={[
           { titre: 'Matricule', rendu: (p) => p.matricule },
@@ -164,12 +293,27 @@ export default function Professeurs() {
           },
         ]}
       />
+      {fiche && !edition && (
+        <FicheProfesseur
+          prof={fiche}
+          onFermer={() => setFiche(null)}
+          onModifier={() => { setEdition(fiche); setRetourFiche(true); setFiche(null); }}
+        />
+      )}
       {edition && (
         <FormProfesseur
           prof={edition}
           matieres={matieres}
-          onFermer={() => setEdition(null)}
-          onEnregistre={async () => { await recharger(); setEdition(null); }}
+          onFermer={() => { setEdition(null); setRetourFiche(false); }}
+          onEnregistre={async () => {
+            await recharger();
+            if (retourFiche) {
+              const actualises = await api('professeurs.lister');
+              setFiche(actualises.find((p) => p.id === edition.id) ?? null);
+            }
+            setEdition(null);
+            setRetourFiche(false);
+          }}
         />
       )}
     </>

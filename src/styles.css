@@ -151,6 +151,10 @@ table.saisie td { padding: 5px 6px; }
 table.saisie input[type='number'] { width: 130px; }
 table.saisie select { width: 100%; }
 
+.grille-notes { min-width: 620px; }
+.grille-notes input[type='number'] { width: 92px; }
+.grille-notes input.appreciation { width: 210px; }
+
 .champ-image { display: flex; gap: 14px; align-items: center; margin: 6px 0; }
 .champ-image .apercu { width: 76px; height: 76px; border: 1px dashed #a9bfbc; border-radius: 5px; display: grid; place-items: center; overflow: hidden; color: var(--gris); }
 .champ-image img { width: 100%; height: 100%; object-fit: contain; }
@@ -160,6 +164,7 @@ table.saisie select { width: 100%; }
 .fiche { display: flex; gap: 20px; }
 .fiche img { width: 130px; height: 160px; object-fit: cover; border: 1px solid var(--ligne); }
 .fiche dl { flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; margin: 0; align-content: start; }
+.fiche-details { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px 20px; margin: 0; }
 dt { color: var(--gris); font-size: .86rem; }
 dd { margin: 0; font-weight: 600; }
 
@@ -252,6 +257,8 @@ table.semaine { table-layout: fixed; }
 .semaine .libre:hover, .semaine .libre:focus-visible { background: #e7f0fa; color: var(--bleu); }
 .semaine.disponibilites button { width: 100%; padding: 3px; border: 1px solid #a9d3bd; border-radius: 3px; background: #e3f2ea; color: var(--vert); font-size: .85rem; }
 .semaine.disponibilites button.absent { background: #f8dad4; border-color: #e29a8c; color: var(--rouge); font-weight: 700; }
+.semaine.disponibilites span { display: block; padding: 3px; border: 1px solid #a9d3bd; border-radius: 3px; background: #e3f2ea; color: var(--vert); font-size: .85rem; }
+.semaine.disponibilites span.absent { background: #f8dad4; border-color: #e29a8c; color: var(--rouge); font-weight: 700; }
 .bilan-generation { background: #d9eee3; border: 1px solid #8cc7a7; border-radius: 6px; padding: 10px 16px; margin-bottom: 14px; }
 .bilan-generation.incomplet { background: #fcedc2; border-color: #e5bd52; }
 .bilan-generation ul { margin: 6px 0 0; padding-left: 20px; }

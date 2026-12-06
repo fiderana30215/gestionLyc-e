@@ -20,6 +20,32 @@ function migrate(db) {
       db.exec(SCHEMA);
       db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
     });
+  } else if (version < 2) {
+    transaction(db, () => {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS evaluations (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          classe_id INTEGER NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+          matiere_id INTEGER NOT NULL REFERENCES matieres(id) ON DELETE CASCADE,
+          periode TEXT NOT NULL,
+          titre TEXT NOT NULL,
+          date_evaluation TEXT NOT NULL,
+          bareme REAL NOT NULL DEFAULT 20,
+          coefficient REAL NOT NULL DEFAULT 1
+        );
+        CREATE INDEX IF NOT EXISTS idx_evaluations_classe ON evaluations(classe_id, periode);
+        CREATE TABLE IF NOT EXISTS notes (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          evaluation_id INTEGER NOT NULL REFERENCES evaluations(id) ON DELETE CASCADE,
+          eleve_id INTEGER NOT NULL REFERENCES eleves(id) ON DELETE CASCADE,
+          note REAL,
+          appreciation TEXT,
+          UNIQUE (evaluation_id, eleve_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_notes_eleve ON notes(eleve_id);
+        PRAGMA user_version = 2;
+      `);
+    });
   }
 }
 

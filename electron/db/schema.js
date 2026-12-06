@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 export const SCHEMA = `
 CREATE TABLE parametres (
@@ -154,4 +154,26 @@ CREATE TABLE publications (
   important INTEGER NOT NULL DEFAULT 0,
   epingle INTEGER NOT NULL DEFAULT 0
 );
+
+CREATE TABLE evaluations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  classe_id INTEGER NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+  matiere_id INTEGER NOT NULL REFERENCES matieres(id) ON DELETE CASCADE,
+  periode TEXT NOT NULL,
+  titre TEXT NOT NULL,
+  date_evaluation TEXT NOT NULL,
+  bareme REAL NOT NULL DEFAULT 20,
+  coefficient REAL NOT NULL DEFAULT 1
+);
+CREATE INDEX idx_evaluations_classe ON evaluations(classe_id, periode);
+
+CREATE TABLE notes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  evaluation_id INTEGER NOT NULL REFERENCES evaluations(id) ON DELETE CASCADE,
+  eleve_id INTEGER NOT NULL REFERENCES eleves(id) ON DELETE CASCADE,
+  note REAL,
+  appreciation TEXT,
+  UNIQUE (evaluation_id, eleve_id)
+);
+CREATE INDEX idx_notes_eleve ON notes(eleve_id);
 `;

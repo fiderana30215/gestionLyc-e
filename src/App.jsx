@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  LayoutDashboard, GraduationCap, Presentation, School, CalendarClock, CalendarDays,
+  LayoutDashboard, GraduationCap, Presentation, School, CalendarClock, CalendarDays, ClipboardCheck,
   Megaphone, Wallet, Banknote, Settings, Lock,
 } from 'lucide-react';
 import { api } from './lib/api.js';
@@ -17,6 +17,7 @@ import Annonces from './pages/Annonces.jsx';
 import Ecolage from './pages/Ecolage.jsx';
 import Salaires from './pages/Salaires.jsx';
 import Parametres from './pages/Parametres.jsx';
+import Notes from './pages/Notes.jsx';
 
 const MENU = [
   { pages: [['accueil', 'Tableau de bord', LayoutDashboard, TableauDeBord]] },
@@ -26,6 +27,7 @@ const MENU = [
       ['eleves', 'Élèves', GraduationCap, Eleves],
       ['professeurs', 'Professeurs', Presentation, Professeurs],
       ['classes', 'Classes et matières', School, Classes],
+      ['notes', 'Notes et moyennes', ClipboardCheck, Notes],
     ],
   },
   {

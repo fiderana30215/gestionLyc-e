@@ -72,6 +72,28 @@ export function listerProfesseurs(db) {
   }));
 }
 
+function detailsProfesseur(db, { id }) {
+  const professeurId = Number(id);
+  const classes = all(db, `
+    SELECT c.id AS classe_id, c.nom AS classe, m.id AS matiere_id, m.nom AS matiere,
+           g.heures, COUNT(s.id) AS heures_planifiees
+    FROM programme g
+    JOIN classes c ON c.id = g.classe_id
+    JOIN matieres m ON m.id = g.matiere_id
+    LEFT JOIN seances s ON s.classe_id = g.classe_id AND s.matiere_id = g.matiere_id
+      AND s.professeur_id = g.professeur_id
+    WHERE g.professeur_id = ?
+    GROUP BY c.id, m.id
+    ORDER BY c.nom COLLATE NOCASE, m.nom COLLATE NOCASE`, professeurId);
+  const historique = all(db, `
+    SELECT mois, type_contrat, heures, taux_horaire, base, primes, cotisations, retenues,
+           net, statut, date_paiement, mode, note
+    FROM salaires
+    WHERE professeur_id = ?
+    ORDER BY mois DESC`, professeurId);
+  return { classes, historique };
+}
+
 function enregistrerProfesseur(db, d) {
   const valeurs = {
     nom: texte(d.nom, 'Nom', { requis: true, max: 80 }).toLocaleUpperCase('fr'),
@@ -206,6 +228,7 @@ export const services = {
   'eleves.supprimer': supprimer('eleves'),
 
   'professeurs.lister': (db) => listerProfesseurs(db),
+  'professeurs.details': detailsProfesseur,
   'professeurs.enregistrer': enregistrerProfesseur,
   'professeurs.supprimer': supprimer('professeurs'),
 

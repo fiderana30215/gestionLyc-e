@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { useApp, useDonnees } from '../lib/contexte.jsx';
 import {
   EnTete, Bouton, BoutonPdf, Tableau, Recherche, Choix, Champ, Formulaire, Modale,
-  ActionsLigne, Etiquette, Vide, useSaisie,
+  ActionsLigne, Etiquette, Vide, Onglets, useSaisie,
 } from '../components/ui.jsx';
 import ChampImage from '../components/ChampImage.jsx';
 import { CYCLES, cycleDe, aujourdHui, libelleMois } from '../../electron/shared/constants.js';
@@ -63,10 +63,101 @@ function FormEleve({ eleve, classes, onFermer, onEnregistre }) {
   );
 }
 
+function BulletinEleve({ eleve }) {
+  const { agir } = useApp();
+  const [periode, setPeriode] = useState('Trimestre 1');
+  const { data, recharger, erreur } = useDonnees('notes.eleve.bulletin', { eleve_id: eleve.id, periode });
+  const [lignes, setLignes] = useState([]);
+
+  useEffect(() => {
+    if (data) {
+      setLignes(data.evaluations.map((e) => ({
+        evaluation_id: e.id,
+        note: e.note ?? '',
+        appreciation: e.appreciation ?? '',
+      })));
+    }
+  }, [data]);
+
+  const modifier = (i, champ, valeur) => setLignes((l) => l.map((ligne, j) => j === i ? { ...ligne, [champ]: valeur } : ligne));
+  if (erreur) return <p className="erreur">{erreur}</p>;
+  if (!eleve.classe_id) return <Vide titre="Aucune classe"><p>Attribuez une classe à cet élève pour gérer son bulletin.</p></Vide>;
+
+  return (
+    <>
+      <div className="filtres">
+        <Choix
+          aria-label="Période"
+          value={periode}
+          onChange={(e) => setPeriode(e.target.value)}
+          options={['Trimestre 1', 'Trimestre 2', 'Trimestre 3', 'Annuel'].map((p) => [p, p])}
+        />
+        {data?.moyenne_generale != null && (
+          <strong className="pousse">Moyenne générale : {data.moyenne_generale.toFixed(2).replace('.', ',')} / 20</strong>
+        )}
+      </div>
+      {!data ? null : data.evaluations.length ? (
+        <>
+          <div className="defilement">
+            <table className="saisie grille-notes">
+              <thead><tr><th>Matière</th><th>Évaluation</th><th>Note</th><th>Appréciation</th><th>Moyenne matière</th></tr></thead>
+              <tbody>
+                {lignes.map((ligne, i) => {
+                  const evaluation = data.evaluations[i];
+                  const matiere = data.matieres.find((m) => m.matiere_id === evaluation.matiere_id);
+                  return (
+                    <tr key={ligne.evaluation_id}>
+                      <td><strong>{evaluation.matiere}</strong></td>
+                      <td>{evaluation.titre}<br /><small>{dateCourte(evaluation.date_evaluation)} · coeff. {evaluation.coefficient}</small></td>
+                      <td>
+                        <input
+                          type="number"
+                          min="0"
+                          max={evaluation.bareme}
+                          step="0.25"
+                          value={ligne.note}
+                          onChange={(e) => modifier(i, 'note', e.target.value)}
+                          aria-label={`Note de ${evaluation.matiere}`}
+                        />
+                        <small> / {evaluation.bareme}</small>
+                      </td>
+                      <td>
+                        <input
+                          className="appreciation"
+                          value={ligne.appreciation}
+                          onChange={(e) => modifier(i, 'appreciation', e.target.value)}
+                        />
+                      </td>
+                      <td>{matiere?.moyenne == null ? '—' : `${matiere.moyenne.toFixed(2).replace('.', ',')} / 20`}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <div className="entre">
+            <span />
+            <Bouton
+              variante="primaire"
+              onClick={() => agir(async () => {
+                await api('notes.eleve.enregistrer', { eleve_id: eleve.id, periode, lignes });
+                await recharger();
+              }, 'Bulletin enregistré')}
+            >
+              Enregistrer le bulletin
+            </Bouton>
+          </div>
+        </>
+      ) : <Vide titre="Aucune évaluation"><p>Créez des évaluations pour cette période.</p></Vide>}
+    </>
+  );
+}
+
 function Fiche({ eleve, onFermer, onModifier }) {
   const { params, exporter, allerA } = useApp();
   const { data } = useDonnees('ecolage.registre', { classe_id: eleve.classe_id });
   const situation = data?.lignes.find((l) => l.id === eleve.id);
+  const [onglet, setOnglet] = useState('profil');
   const details = [
     ['Matricule', eleve.matricule],
     ['Classe', eleve.classe ?? 'Sans classe'],
@@ -85,32 +176,42 @@ function Fiche({ eleve, onFermer, onModifier }) {
       onFermer={onFermer}
       pied={(
         <>
-          <BoutonPdf onClick={() => exporter(ficheEleve(params, eleve))}>Fiche en PDF</BoutonPdf>
-          <BoutonPdf disabled={!eleve.classe_id || eleve.statut !== 'inscrit'} onClick={() => exporter(certificatScolarite(params, eleve))}>
+          {onglet === 'profil' && <BoutonPdf onClick={() => exporter(ficheEleve(params, eleve))}>Fiche en PDF</BoutonPdf>}
+          {onglet === 'profil' && <BoutonPdf disabled={!eleve.classe_id || eleve.statut !== 'inscrit'} onClick={() => exporter(certificatScolarite(params, eleve))}>
             Certificat de scolarité
-          </BoutonPdf>
-          <Bouton variante="primaire" onClick={onModifier}>Modifier</Bouton>
+          </BoutonPdf>}
+          {onglet === 'profil' && <Bouton variante="primaire" onClick={onModifier}>Modifier</Bouton>}
         </>
       )}
     >
-      <div className="fiche">
-        {eleve.photo && <img src={eleve.photo} alt={`Photo de ${nomComplet(eleve)}`} />}
-        <dl>
-          {details.filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
-        </dl>
-      </div>
-      {situation && (
-        <>
-          <h3>Écolage {params.annee_scolaire}</h3>
-          <p>
-            Déjà versé : <strong>{argent(situation.total_paye, params.monnaie)}</strong>.{' '}
-            {situation.arriere
-              ? <span className="rouge">Arriéré : {argent(situation.arriere, params.monnaie)} ({[situation.inscription, ...situation.cases].filter((c) => c.echu && c.reste).map((c) => libelleMois(c.mois)).join(', ')}).</span>
-              : 'Aucun arriéré.'}
-          </p>
-          <Bouton variante="lien" onClick={() => allerA('ecolage', { eleve: eleve.id })}>Encaisser un paiement</Bouton>
-        </>
+      <Onglets
+        valeur={onglet}
+        onChange={setOnglet}
+        options={[['profil', 'Profil'], ['ecolage', 'Écolage'], ['bulletin', 'Bulletin']]}
+      />
+      {onglet === 'profil' && (
+        <div className="fiche">
+          {eleve.photo && <img src={eleve.photo} alt={`Photo de ${nomComplet(eleve)}`} />}
+          <dl>
+            {details.filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+          </dl>
+        </div>
       )}
+      {onglet === 'ecolage' && (
+        situation ? (
+          <>
+            <h3>Écolage {params.annee_scolaire}</h3>
+            <p>
+              Déjà versé : <strong>{argent(situation.total_paye, params.monnaie)}</strong>.{' '}
+              {situation.arriere
+                ? <span className="rouge">Arriéré : {argent(situation.arriere, params.monnaie)} ({[situation.inscription, ...situation.cases].filter((c) => c.echu && c.reste).map((c) => libelleMois(c.mois)).join(', ')}).</span>
+                : 'Aucun arriéré.'}
+            </p>
+            <Bouton variante="lien" onClick={() => allerA('ecolage', { eleve: eleve.id })}>Encaisser un paiement</Bouton>
+          </>
+        ) : <Vide titre="Aucune information d’écolage" />
+      )}
+      {onglet === 'bulletin' && <BulletinEleve eleve={eleve} onFermer={onFermer} />}
     </Modale>
   );
 }

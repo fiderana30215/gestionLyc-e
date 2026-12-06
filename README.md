@@ -9,6 +9,7 @@ Interface en React, empaquetée avec Electron, données dans une base SQLite loc
 | --- | --- |
 | Tableau de bord | Frise de l'année, effectifs, écolage encaissé, arriérés, salaires, événements à venir |
 | Élèves (collège et lycée) | Ajout, modification, suppression, photo, recherche et filtres, fiche, certificat de scolarité |
+| Notes et moyennes | Évaluations par classe/matière/période, saisie des notes et appréciations, bulletins par période |
 | Professeurs | Ajout, modification, suppression, matières, contrat permanent ou vacataire, disponibilités |
 | Classes et matières | Niveaux de la 6e à la Terminale, programme hebdomadaire, tarifs, transfert d'élèves |
 | Écolage | Registre mois par mois, paiements partiels, plusieurs mois par reçu, impayés, journal |
