@@ -9,7 +9,7 @@ Interface en React, empaquetée avec Electron, données dans une base SQLite loc
 | --- | --- |
 | Tableau de bord | Frise de l'année, effectifs, écolage encaissé, arriérés, salaires, événements à venir |
 | Élèves (collège et lycée) | Ajout, modification, suppression, photo, recherche et filtres, fiche, certificat de scolarité |
-| Notes et moyennes | Évaluations par classe/matière/période, saisie des notes et appréciations, bulletins par période |
+| Notes et moyennes | Évaluations et examens par classe/matière/période, bulletins modifiables, classement par moyenne et notes colorées |
 | Professeurs | Ajout, modification, suppression, matières, contrat permanent ou vacataire, disponibilités |
 | Classes et matières | Niveaux de la 6e à la Terminale, programme hebdomadaire, tarifs, transfert d'élèves |
 | Écolage | Registre mois par mois, paiements partiels, plusieurs mois par reçu, impayés, journal |
@@ -70,9 +70,18 @@ La base se trouve dans `%APPDATA%\gestion-scolaire\gestion-scolaire.db`
 (bouton « Ouvrir le dossier des données » dans les paramètres ; en développement le dossier
 est `gestion-scolaire-dev`). La version portable
 utilise le même emplacement : **copier le `.exe` sur un autre ordinateur ne copie pas les données**.
-Utilisez « Sauvegarder les données » puis « Restaurer une sauvegarde ».
+Pour changer d’ordinateur, dans **Paramètres → Sécurité et données** :
 
-Une copie automatique est faite chaque jour d'utilisation (10 conservées, dossier `sauvegardes`).
+1. Sur l’ancien ordinateur, cliquez sur **Exporter la base de données** et enregistrez le fichier `.db`
+   sur une clé USB ou un autre support.
+2. Installez et ouvrez Gestion Scolaire sur le nouvel ordinateur.
+3. Dans les mêmes paramètres, cliquez sur **Importer une base de données**, sélectionnez le fichier
+   `.db`, puis confirmez le remplacement.
+
+L’import remplace toutes les données du nouvel ordinateur. Une copie de sa base actuelle est créée
+avant le remplacement. Le fichier exporté contient les données de l’établissement et n’est pas chiffré ;
+gardez-le dans un endroit sûr. Une copie automatique locale est aussi faite chaque jour d’utilisation
+(10 conservées, dossier `sauvegardes`).
 
 L'application est conçue pour **un seul poste**. Le mot de passe facultatif bloque
 l'interface mais ne chiffre pas le fichier de données.

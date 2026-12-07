@@ -27,6 +27,7 @@ function migrate(db) {
           id INTEGER PRIMARY KEY AUTOINCREMENT,
           classe_id INTEGER NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
           matiere_id INTEGER NOT NULL REFERENCES matieres(id) ON DELETE CASCADE,
+          nature TEXT NOT NULL DEFAULT 'evaluation',
           periode TEXT NOT NULL,
           titre TEXT NOT NULL,
           date_evaluation TEXT NOT NULL,
@@ -43,7 +44,14 @@ function migrate(db) {
           UNIQUE (evaluation_id, eleve_id)
         );
         CREATE INDEX IF NOT EXISTS idx_notes_eleve ON notes(eleve_id);
-        PRAGMA user_version = 2;
+        PRAGMA user_version = 3;
+      `);
+    });
+  } else if (version < 3) {
+    transaction(db, () => {
+      db.exec(`
+        ALTER TABLE evaluations ADD COLUMN nature TEXT NOT NULL DEFAULT 'evaluation';
+        PRAGMA user_version = 3;
       `);
     });
   }

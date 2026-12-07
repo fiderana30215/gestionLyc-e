@@ -100,7 +100,7 @@ function BulletinEleve({ eleve }) {
         <>
           <div className="defilement">
             <table className="saisie grille-notes">
-              <thead><tr><th>Matière</th><th>Évaluation</th><th>Note</th><th>Appréciation</th><th>Moyenne matière</th></tr></thead>
+              <thead><tr><th>Matière</th><th>Type</th><th>Évaluation / examen</th><th>Note</th><th>Appréciation</th><th>Moyenne matière</th></tr></thead>
               <tbody>
                 {lignes.map((ligne, i) => {
                   const evaluation = data.evaluations[i];
@@ -108,6 +108,7 @@ function BulletinEleve({ eleve }) {
                   return (
                     <tr key={ligne.evaluation_id}>
                       <td><strong>{evaluation.matiere}</strong></td>
+                      <td>{evaluation.nature === 'examen' ? 'Examen' : 'Évaluation'}</td>
                       <td>{evaluation.titre}<br /><small>{dateCourte(evaluation.date_evaluation)} · coeff. {evaluation.coefficient}</small></td>
                       <td>
                         <input

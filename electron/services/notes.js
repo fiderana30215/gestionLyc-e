@@ -59,6 +59,7 @@ function enregistrerEvaluation(db, d) {
   const valeurs = {
     classe_id: classeId,
     matiere_id: matiereId,
+    nature: parmi(d.nature, ['evaluation', 'examen'], 'Nature'),
     periode: parmi(d.periode, PERIODES, 'Période'),
     titre: texte(d.titre, 'Titre', { requis: true, max: 100 }),
     date_evaluation: date(d.date_evaluation, 'Date', { requis: true }),
@@ -153,6 +154,10 @@ function bulletin(db, { classe_id, periode }) {
       moyenne_generale: totalCoefficients ? totalPondere / totalCoefficients : null,
     };
   });
+  lignes.sort((a, b) => (
+    (a.moyenne_generale ?? Number.POSITIVE_INFINITY) - (b.moyenne_generale ?? Number.POSITIVE_INFINITY)
+      || `${a.nom} ${a.prenom ?? ''}`.localeCompare(`${b.nom} ${b.prenom ?? ''}`, 'fr')
+  ));
   return { matieres, lignes };
 }
 
@@ -172,7 +177,7 @@ function lireBulletinEleve(db, { eleve_id, periode }) {
     params.push(periode);
   }
   const evaluations = all(db, `
-    SELECT e.id, e.periode, e.titre, e.date_evaluation, e.bareme, e.coefficient,
+    SELECT e.id, e.nature, e.periode, e.titre, e.date_evaluation, e.bareme, e.coefficient,
            m.id AS matiere_id, m.nom AS matiere,
            n.note, n.appreciation
     FROM evaluations e

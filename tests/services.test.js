@@ -77,6 +77,7 @@ test('notes : évaluations, saisie, barème, coefficients et bulletin', () => {
   const evaluation = appeler(db, 'notes.evaluation.enregistrer', {
     classe_id: classe,
     matiere_id: maths,
+    nature: 'examen',
     periode: 'Trimestre 1',
     titre: 'Devoir surveillé',
     date_evaluation: '2026-11-20',
@@ -96,10 +97,20 @@ test('notes : évaluations, saisie, barème, coefficients et bulletin', () => {
   assert.equal(saisie.eleves[0].note, 15);
   assert.equal(saisie.eleves[0].appreciation, 'Bon travail');
 
+  const secondEleve = appeler(db, 'eleves.enregistrer', {
+    nom: 'Andry', prenom: 'Soa', classe_id: classe, date_inscription: '2026-10-12',
+  });
+  appeler(db, 'notes.eleve.enregistrer', {
+    eleve_id: secondEleve,
+    periode: 'Trimestre 1',
+    lignes: [{ evaluation_id: evaluation, note: 9 }],
+  });
   const bulletin = appeler(db, 'notes.bulletin', { classe_id: classe, periode: 'Trimestre 1' });
   assert.equal(bulletin.matieres.length, 1);
-  assert.equal(bulletin.lignes[0].moyenne_generale, 15);
-  assert.equal(appeler(db, 'notes.evaluations.lister', { classe_id: classe })[0].notes_saisies, 1);
+  assert.deepEqual(bulletin.lignes.map((ligne) => ligne.moyenne_generale), [9, 15]);
+  assert.equal(appeler(db, 'notes.evaluations.lister', { classe_id: classe })[0].notes_saisies, 2);
+  const detail = appeler(db, 'notes.eleve.bulletin', { eleve_id: eleve, periode: 'Trimestre 1' });
+  assert.equal(detail.evaluations[0].nature, 'examen');
 });
 
 test('bulletin élève : lecture et modification depuis la fiche élève', () => {

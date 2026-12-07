@@ -5,6 +5,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { SCHEMA_VERSION } from './db/schema.js';
 import { aujourdHui } from './shared/constants.js';
 
 // Dossier imposé par les tests automatisés : pas de boîte de dialogue.
@@ -91,8 +92,15 @@ export function validerSauvegarde(chemin) {
     const tables = source.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((t) => t.name);
     const attendues = ['parametres', 'eleves', 'professeurs', 'classes', 'paiements', 'salaires'];
     if (!attendues.every((t) => tables.includes(t))) throw new Error('tables manquantes');
+    const version = source.prepare('PRAGMA user_version').get().user_version;
+    if (version > SCHEMA_VERSION) {
+      throw new Error('version de base plus récente');
+    }
     if (source.prepare('PRAGMA integrity_check').get().integrity_check !== 'ok') throw new Error('fichier abîmé');
-  } catch {
+  } catch (error) {
+    if (String(error.message).includes('version de base plus récente')) {
+      throw new Error('Cette base a été exportée depuis une version plus récente de Gestion Scolaire. Mettez à jour l’application avant de l’importer.');
+    }
     throw new Error('Ce fichier n’est pas une sauvegarde valide de Gestion Scolaire.');
   } finally {
     source?.close();

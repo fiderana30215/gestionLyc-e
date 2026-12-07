@@ -152,20 +152,22 @@ function SecuriteDonnees() {
       </form>
 
       <section className="panneau reglages">
-        <h2>Sauvegarde</h2>
+        <h2>Transférer les données vers un autre ordinateur</h2>
         <p className="aide">
-          Les données restent sur cet ordinateur. Une copie automatique est faite chaque jour d’utilisation ;
-          gardez aussi une sauvegarde sur une clé USB.
+          Sur l’ancien ordinateur, exportez la base et copiez le fichier .db sur une clé USB.
+          Sur le nouvel ordinateur, installez Gestion Scolaire puis importez ce fichier.
+          L’import remplace les données de l’ordinateur actuel ; une copie de sécurité est faite avant.
+          Les fichiers exportés ne sont pas chiffrés.
         </p>
         <div className="actions gauche">
           <Bouton
             variante="primaire"
             icone={Download}
-            onClick={() => agir(() => api('base.sauvegarder'), (chemin) => chemin && `Sauvegarde enregistrée : ${chemin}`)}
+            onClick={() => agir(() => api('base.sauvegarder'), (chemin) => chemin && `Base exportée : ${chemin}`)}
           >
-            Sauvegarder les données
+            Exporter la base de données
           </Bouton>
-          <Bouton icone={Upload} onClick={() => agir(() => api('base.restaurer'))}>Restaurer une sauvegarde</Bouton>
+          <Bouton icone={Upload} onClick={() => agir(() => api('base.restaurer'))}>Importer une base de données</Bouton>
           <Bouton icone={FolderOpen} onClick={() => agir(() => api('base.dossier'))}>Ouvrir le dossier des données</Bouton>
         </div>
         <h2>Données de démonstration</h2>

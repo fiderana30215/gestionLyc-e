@@ -111,6 +111,55 @@ try {
   await bouton('Enregistrer').click();
   await page.locator('dialog[open]').waitFor({ state: 'detached' });
 
+  // Bulletins : les élèves sont classés par moyenne croissante et les notes sont modifiables.
+  const bulletinTest = await page.evaluate(async () => {
+    const [classes, matieres, eleves] = await Promise.all([
+      window.gestion.appeler('classes.lister'),
+      window.gestion.appeler('matieres.lister'),
+      window.gestion.appeler('eleves.lister'),
+    ]);
+    const classe = classes.data.find((c) => eleves.data.some((e) => e.classe_id === c.id && e.statut === 'inscrit'));
+    const inscrits = eleves.data.filter((e) => e.classe_id === classe.id && e.statut === 'inscrit');
+    const matiere = matieres.data[0];
+    const creer = (nature, titre) => window.gestion.appeler('notes.evaluation.enregistrer', {
+      classe_id: classe.id,
+      matiere_id: matiere.id,
+      nature,
+      periode: 'Trimestre 1',
+      titre,
+      date_evaluation: '2026-11-20',
+      bareme: 20,
+      coefficient: 1,
+    });
+    const devoir = await creer('evaluation', 'Devoir de test');
+    const examen = await creer('examen', 'Examen de test');
+    await window.gestion.appeler('notes.eleve.enregistrer', {
+      eleve_id: inscrits[0].id,
+      periode: 'Trimestre 1',
+      lignes: [{ evaluation_id: devoir.data, note: 8 }, { evaluation_id: examen.data, note: 12 }],
+    });
+    await window.gestion.appeler('notes.eleve.enregistrer', {
+      eleve_id: inscrits[1].id,
+      periode: 'Trimestre 1',
+      lignes: [{ evaluation_id: devoir.data, note: 16 }, { evaluation_id: examen.data, note: 18 }],
+    });
+    return { classe: classe.id, eleve: inscrits[0].nom, matiere: matiere.nom };
+  });
+  await menu('Notes et moyennes');
+  await page.getByRole('combobox', { name: 'Classe' }).selectOption(String(bulletinTest.classe));
+  await page.getByRole('tab', { name: 'Bulletins' }).click();
+  await page.locator('tbody tr.cliquable').first().waitFor();
+  assert.match(await page.locator('tbody tr.cliquable').first().innerText(), new RegExp(bulletinTest.eleve));
+  await page.locator('tbody tr.cliquable').first().click();
+  const bulletinDialog = page.locator('dialog[open]').last();
+  await bulletinDialog.getByRole('heading', { name: /Bulletin de/ }).waitFor();
+  await bulletinDialog.getByText('Devoir de test').waitFor();
+  assert.equal(await bulletinDialog.locator('input.note-superieure').count(), 1);
+  assert.equal(await bulletinDialog.locator('input.note-inferieure').count(), 1);
+  await bulletinDialog.getByLabel(new RegExp(`Évaluation Devoir de test, ${bulletinTest.matiere}`)).fill('12');
+  await bouton('Enregistrer le bulletin').click();
+  await bulletinDialog.waitFor({ state: 'detached' });
+
   await menu('Emploi du temps');
   await bouton('Générer automatiquement').click();
   await bouton('Générer').click();
@@ -184,8 +233,8 @@ try {
   await bouton('Enregistrer').click();
   await message('Paramètres enregistrés');
   await page.getByRole('tab', { name: 'Sécurité et données' }).click();
-  await bouton('Sauvegarder les données').click();
-  await message('Sauvegarde enregistrée');
+  await bouton('Exporter la base de données').click();
+  await message('Base exportée');
   assert.ok(readdirSync(exports_).some((f) => f.endsWith('.db')));
   await page.getByLabel('Nouveau mot de passe').fill('essai-123456');
   await page.getByLabel('Confirmer le nouveau').fill('essai-123456');
@@ -214,7 +263,7 @@ try {
   const recharge = page.waitForEvent('load');
   await menu('Paramètres');
   await page.getByRole('tab', { name: 'Sécurité et données' }).click();
-  await bouton('Restaurer une sauvegarde').click();
+  await bouton('Importer une base de données').click();
   await recharge;
   await page.locator('.menu').waitFor();
   // La sauvegarde a été faite avant la création du mot de passe : pas de verrou.

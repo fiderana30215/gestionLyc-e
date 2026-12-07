@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 export const SCHEMA = `
 CREATE TABLE parametres (
@@ -159,6 +159,7 @@ CREATE TABLE evaluations (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   classe_id INTEGER NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
   matiere_id INTEGER NOT NULL REFERENCES matieres(id) ON DELETE CASCADE,
+  nature TEXT NOT NULL DEFAULT 'evaluation',
   periode TEXT NOT NULL,
   titre TEXT NOT NULL,
   date_evaluation TEXT NOT NULL,
