@@ -1,6 +1,7 @@
 // Gestion des évaluations, notes et moyennes des élèves.
 import { all, get, insert, update, run, transaction } from '../db/database.js';
 import { ErreurSaisie, texte, date, parmi } from './validation.js';
+import { aujourdHui } from '../shared/constants.js';
 
 const PERIODES = ['Trimestre 1', 'Trimestre 2', 'Trimestre 3', 'Annuel'];
 
@@ -112,27 +113,72 @@ function supprimerEvaluation(db, { id }) {
 
 function bulletin(db, { classe_id, periode }) {
   if (!classe_id) throw new ErreurSaisie('Choisissez une classe.');
+  const classeId = Number(classe_id);
   const eleves = all(db, `
     SELECT id, matricule, nom, prenom
     FROM eleves
     WHERE classe_id = ? AND statut = 'inscrit'
-    ORDER BY nom COLLATE NOCASE, prenom COLLATE NOCASE`, Number(classe_id));
+    ORDER BY nom COLLATE NOCASE, prenom COLLATE NOCASE`, classeId);
   const matieres = all(db, `
-    SELECT DISTINCT m.id, m.nom
-    FROM evaluations e JOIN matieres m ON m.id = e.matiere_id
-    WHERE e.classe_id = ? AND e.periode = ?
-    ORDER BY m.nom COLLATE NOCASE`, Number(classe_id), periode);
+    SELECT m.id, m.nom
+    FROM matieres m
+    WHERE EXISTS (
+      SELECT 1 FROM programme p WHERE p.classe_id = ? AND p.matiere_id = m.id
+    ) OR EXISTS (
+      SELECT 1 FROM evaluations e WHERE e.classe_id = ? AND e.periode = ? AND e.matiere_id = m.id
+    )
+    ORDER BY m.nom COLLATE NOCASE`, classeId, classeId, periode);
+  const evaluations = all(db, `
+    SELECT id, matiere_id, nature, titre, date_evaluation, bareme, coefficient
+    FROM evaluations
+    WHERE classe_id = ? AND periode = ?
+    ORDER BY date_evaluation, id`, classeId, periode);
+  const evaluationsParMatiere = new Map(matieres.map((matiere) => [matiere.id, []]));
+  for (const evaluation of evaluations) {
+    evaluationsParMatiere.get(evaluation.matiere_id)?.push(evaluation);
+  }
+  const colonnesEvaluations = new Map();
+  for (const matiere of matieres) {
+    const evaluationsMatiere = evaluationsParMatiere.get(matiere.id);
+    const colonnes = [];
+    for (const [nature, minimum, libelle] of [
+      ['evaluation', 2, 'Évaluation'],
+      ['examen', 1, 'Examen'],
+    ]) {
+      const existantes = evaluationsMatiere.filter((e) => e.nature === nature);
+      const nombre = Math.max(existantes.length, periode === 'Annuel' ? 0 : minimum);
+      for (let index = 0; index < nombre; index += 1) {
+        const evaluation = existantes[index];
+        colonnes.push({
+          cle: evaluation ? `evaluation-${evaluation.id}` : `defaut-${matiere.id}-${nature}-${index + 1}`,
+          libelle: `${libelle}${nature === 'evaluation' ? ` ${index + 1}` : existantes.length > 1 ? ` ${index + 1}` : ''}`,
+          evaluation,
+        });
+      }
+    }
+    colonnesEvaluations.set(matiere.id, colonnes);
+    matiere.evaluations = colonnes.map(({ cle, libelle }) => ({ cle, libelle }));
+  }
+  const notesSaisies = new Map();
+  for (const note of all(db, `
+    SELECT n.evaluation_id, n.eleve_id, n.note
+    FROM notes n
+    JOIN evaluations e ON e.id = n.evaluation_id
+    WHERE e.classe_id = ? AND e.periode = ? AND n.note IS NOT NULL`, classeId, periode)) {
+    notesSaisies.set(`${note.eleve_id}-${note.evaluation_id}`, note.note);
+  }
 
   const lignes = eleves.map((eleve) => {
     let totalPondere = 0;
     let totalCoefficients = 0;
     const moyennes = matieres.map((matiere) => {
-      const notes = all(db, `
-        SELECT n.note, e.bareme, e.coefficient
-        FROM evaluations e
-        JOIN notes n ON n.evaluation_id = e.id
-        WHERE e.classe_id = ? AND e.periode = ? AND e.matiere_id = ? AND n.eleve_id = ?`,
-      Number(classe_id), periode, matiere.id, eleve.id);
+      const notes = evaluationsParMatiere.get(matiere.id)
+        .filter((evaluation) => notesSaisies.has(`${eleve.id}-${evaluation.id}`))
+        .map((evaluation) => ({
+          note: notesSaisies.get(`${eleve.id}-${evaluation.id}`),
+          bareme: evaluation.bareme,
+          coefficient: evaluation.coefficient,
+        }));
       if (!notes.length) return { matiere_id: matiere.id, moyenne: null };
       let somme = 0;
       let coeff = 0;
@@ -148,9 +194,18 @@ function bulletin(db, { classe_id, periode }) {
       totalCoefficients += coeff;
       return { matiere_id: matiere.id, moyenne };
     });
+    const notes_evaluations = {};
+    for (const matiere of matieres) {
+      for (const colonne of colonnesEvaluations.get(matiere.id)) {
+        const evaluation = colonne.evaluation;
+        const note = evaluation ? notesSaisies.get(`${eleve.id}-${evaluation.id}`) : null;
+        notes_evaluations[colonne.cle] = note == null ? null : note * 20 / evaluation.bareme;
+      }
+    }
     return {
       ...eleve,
       moyennes,
+      notes_evaluations,
       moyenne_generale: totalCoefficients ? totalPondere / totalCoefficients : null,
     };
   });
@@ -170,13 +225,24 @@ function lireBulletinEleve(db, { eleve_id, periode }) {
   if (!eleve) throw new ErreurSaisie('Élève introuvable.');
   if (!eleve.classe_id) return { eleve, evaluations: [], matieres: [], moyenne_generale: null };
 
+  const matieres = all(db, `
+    SELECT m.id AS matiere_id, m.nom AS matiere
+    FROM matieres m
+    WHERE EXISTS (
+      SELECT 1 FROM programme p WHERE p.classe_id = ? AND p.matiere_id = m.id
+    ) OR EXISTS (
+      SELECT 1 FROM evaluations e
+      WHERE e.classe_id = ? AND e.matiere_id = m.id ${periode ? 'AND e.periode = ?' : ''}
+    )
+    ORDER BY m.nom COLLATE NOCASE`,
+  ...[eleve.classe_id, eleve.classe_id, ...(periode ? [periode] : [])]);
   const clauses = ['e.classe_id = ?'];
   const params = [eleve.classe_id];
   if (periode) {
     clauses.push('e.periode = ?');
     params.push(periode);
   }
-  const evaluations = all(db, `
+  const existantes = all(db, `
     SELECT e.id, e.nature, e.periode, e.titre, e.date_evaluation, e.bareme, e.coefficient,
            m.id AS matiere_id, m.nom AS matiere,
            n.note, n.appreciation
@@ -184,19 +250,51 @@ function lireBulletinEleve(db, { eleve_id, periode }) {
     JOIN matieres m ON m.id = e.matiere_id
     LEFT JOIN notes n ON n.evaluation_id = e.id AND n.eleve_id = ?
     WHERE ${clauses.join(' AND ')}
-    ORDER BY m.nom COLLATE NOCASE, e.date_evaluation DESC, e.titre COLLATE NOCASE`,
+    ORDER BY m.nom COLLATE NOCASE, e.date_evaluation, e.id`,
   eleveId, ...params);
 
-  const parMatiere = new Map();
+  const parMatiere = new Map(matieres.map((matiere) => [matiere.matiere_id, []]));
+  for (const evaluation of existantes) {
+    parMatiere.get(evaluation.matiere_id)?.push(evaluation);
+  }
+  const evaluations = [];
+  for (const matiere of matieres) {
+    const parNature = parMatiere.get(matiere.matiere_id);
+    for (const [nature, minimum, libelle] of [
+      ['evaluation', 2, 'Évaluation'],
+      ['examen', 1, 'Examen'],
+    ]) {
+      const existantesNature = parNature.filter((evaluation) => evaluation.nature === nature);
+      const nombre = Math.max(existantesNature.length, periode && periode !== 'Annuel' ? minimum : 0);
+      for (let index = 0; index < nombre; index += 1) {
+        const evaluation = existantesNature[index];
+        const slot = {
+          ...(evaluation ?? {}),
+          id: evaluation?.id ?? null,
+          matiere_id: matiere.matiere_id,
+          matiere: matiere.matiere,
+          nature,
+          periode,
+          bareme: evaluation?.bareme ?? 20,
+          coefficient: evaluation?.coefficient ?? 1,
+          note: evaluation?.note ?? null,
+          appreciation: evaluation?.appreciation ?? '',
+          slot_key: evaluation ? `evaluation-${evaluation.id}` : `defaut-${matiere.matiere_id}-${nature}-${index + 1}`,
+          slot_index: index + 1,
+          defaut: !evaluation,
+          libelle: `${libelle}${nature === 'evaluation' ? ` ${index + 1}` : existantesNature.length > 1 ? ` ${index + 1}` : ''}`,
+        };
+        evaluations.push(slot);
+      }
+    }
+  }
+  const parMatiereBulletin = new Map(matieres.map((matiere) => [
+    matiere.matiere_id,
+    { ...matiere, evaluations: evaluations.filter((evaluation) => evaluation.matiere_id === matiere.matiere_id) },
+  ]));
   let totalPondere = 0;
   let totalCoefficients = 0;
-  for (const evaluation of evaluations) {
-    if (!parMatiere.has(evaluation.matiere_id)) {
-      parMatiere.set(evaluation.matiere_id, { matiere_id: evaluation.matiere_id, matiere: evaluation.matiere, evaluations: [] });
-    }
-    parMatiere.get(evaluation.matiere_id).evaluations.push(evaluation);
-  }
-  const matieres = [...parMatiere.values()].map((matiere) => {
+  const matieresBulletin = [...parMatiereBulletin.values()].map((matiere) => {
     let somme = 0;
     let coeff = 0;
     for (const evaluation of matiere.evaluations) {
@@ -215,7 +313,7 @@ function lireBulletinEleve(db, { eleve_id, periode }) {
   return {
     eleve,
     evaluations,
-    matieres,
+    matieres: matieresBulletin,
     moyenne_generale: totalCoefficients ? totalPondere / totalCoefficients : null,
   };
 }
@@ -227,20 +325,58 @@ function enregistrerBulletinEleve(db, { eleve_id, periode, lignes }) {
   if (!Array.isArray(lignes)) throw new ErreurSaisie('Aucune note à enregistrer.');
   return transaction(db, () => {
     for (const ligne of lignes) {
-      const evaluation = get(db, `
-        SELECT id, bareme, classe_id
-        FROM evaluations WHERE id = ?`, Number(ligne.evaluation_id));
-      if (!evaluation) throw new ErreurSaisie('Évaluation introuvable.');
-      if (evaluation.classe_id !== eleve.classe_id) {
-        throw new ErreurSaisie('Cette évaluation ne concerne pas la classe de l’élève.');
-      }
-      if (periode && get(db, 'SELECT periode FROM evaluations WHERE id = ?', Number(ligne.evaluation_id)).periode !== periode) {
-        continue;
+      const appreciation = texte(ligne.appreciation, 'Appréciation', { max: 300 });
+      let evaluation;
+      if (ligne.defaut) {
+        if (!periode || !PERIODES.includes(periode) || periode === 'Annuel') continue;
+        const matiereId = Number(ligne.matiere_id);
+        const matiere = get(db, `SELECT id FROM matieres m
+          WHERE m.id = ? AND (
+            EXISTS (SELECT 1 FROM programme p WHERE p.classe_id = ? AND p.matiere_id = m.id)
+            OR EXISTS (SELECT 1 FROM evaluations e WHERE e.classe_id = ? AND e.matiere_id = m.id)
+          )`, matiereId, eleve.classe_id, eleve.classe_id);
+        if (!matiere) throw new ErreurSaisie('Cette matière ne concerne pas la classe de l’élève.');
+        const nature = parmi(ligne.nature, ['evaluation', 'examen'], 'Nature');
+        const index = Number(ligne.slot_index);
+        if (!Number.isInteger(index) || index < 1 || index > 20) {
+          throw new ErreurSaisie('Évaluation invalide.');
+        }
+        const titre = nature === 'examen' ? (index === 1 ? 'Examen' : `Examen ${index}`)
+          : `Évaluation ${index}`;
+        evaluation = get(db, `
+          SELECT id, bareme, classe_id FROM evaluations
+          WHERE classe_id = ? AND matiere_id = ? AND periode = ? AND nature = ? AND titre = ?`,
+        eleve.classe_id, matiereId, periode, nature, titre);
+        const noteSaisie = ligne.note !== '' && ligne.note != null;
+        if (!evaluation && !noteSaisie && !appreciation) continue;
+        if (!evaluation) {
+          const evaluationId = insert(db, 'evaluations', {
+            classe_id: eleve.classe_id,
+            matiere_id: matiereId,
+            nature,
+            periode,
+            titre,
+            date_evaluation: aujourdHui(),
+            bareme: 20,
+            coefficient: 1,
+          });
+          evaluation = { id: evaluationId, bareme: 20, classe_id: eleve.classe_id };
+        }
+      } else {
+        evaluation = get(db, `
+          SELECT id, bareme, classe_id
+          FROM evaluations WHERE id = ?`, Number(ligne.evaluation_id));
+        if (!evaluation) throw new ErreurSaisie('Évaluation introuvable.');
+        if (evaluation.classe_id !== eleve.classe_id) {
+          throw new ErreurSaisie('Cette évaluation ne concerne pas la classe de l’élève.');
+        }
+        if (periode && get(db, 'SELECT periode FROM evaluations WHERE id = ?', Number(ligne.evaluation_id)).periode !== periode) {
+          continue;
+        }
       }
       const note = ligne.note === '' || ligne.note == null
         ? null
         : nombre(ligne.note, 'Note', { min: 0, max: evaluation.bareme });
-      const appreciation = texte(ligne.appreciation, 'Appréciation', { max: 300 });
       const existante = get(db, 'SELECT id FROM notes WHERE evaluation_id = ? AND eleve_id = ?', evaluation.id, eleveId);
       if (existante) {
         update(db, 'notes', existante.id, { note, appreciation });

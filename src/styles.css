@@ -157,6 +157,9 @@ table.saisie select { width: 100%; }
 .grille-notes input.note-superieure { background: #d9eee3; border-color: #8cc7a7; color: var(--vert); font-weight: 700; }
 .grille-notes input.note-inferieure { background: #f8ded9; border-color: #e29a8c; color: var(--rouge); font-weight: 700; }
 .bulletin-detail { min-width: 1000px; }
+.bulletin-eleve-grille { min-width: 1060px; }
+.bulletin-eleve-grille input[type='number'] { width: 76px; text-align: center; }
+.bulletin-eleve-grille input.appreciation { width: 150px; }
 .bulletin-moyenne { margin-top: 12px; text-align: right; }
 
 .champ-image { display: flex; gap: 14px; align-items: center; margin: 6px 0; }

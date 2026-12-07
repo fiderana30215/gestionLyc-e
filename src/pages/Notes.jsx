@@ -11,7 +11,7 @@ import { dateCourte, nomComplet } from '../lib/format.js';
 const PERIODES = ['Trimestre 1', 'Trimestre 2', 'Trimestre 3', 'Annuel'];
 
 function moyenneText(moyenne) {
-  return moyenne == null ? '—' : `${moyenne.toFixed(2).replace('.', ',')} / 20`;
+  return moyenne == null ? '-' : `${moyenne.toFixed(2).replace('.', ',')} / 20`;
 }
 
 function FormEvaluation({ evaluation, classes, matieres, onFermer, onEnregistre }) {
@@ -54,7 +54,7 @@ function FormEvaluation({ evaluation, classes, matieres, onFermer, onEnregistre 
   );
 }
 
-function BulletinEleve({ eleve, periode, onFermer, onEnregistre }) {
+function BulletinEleve({ eleve, periode, classeLignes, onFermer, onEnregistre }) {
   const { notifier } = useApp();
   const { data, erreur } = useDonnees('notes.eleve.bulletin', { eleve_id: eleve.id, periode });
   const [lignes, setLignes] = useState([]);
@@ -62,6 +62,11 @@ function BulletinEleve({ eleve, periode, onFermer, onEnregistre }) {
   useEffect(() => {
     if (data) setLignes(data.evaluations.map((evaluation) => ({
       evaluation_id: evaluation.id,
+      slot_key: evaluation.slot_key,
+      defaut: evaluation.defaut,
+      matiere_id: evaluation.matiere_id,
+      nature: evaluation.nature,
+      slot_index: evaluation.slot_index,
       note: evaluation.note ?? '',
       appreciation: evaluation.appreciation ?? '',
     })));
@@ -78,6 +83,7 @@ function BulletinEleve({ eleve, periode, onFermer, onEnregistre }) {
   const modifier = (index, champ, valeur) => setLignes((actuelles) => actuelles.map((ligne, i) => (
     i === index ? { ...ligne, [champ]: valeur } : ligne
   )));
+  const indexEvaluation = (cle) => data.evaluations.findIndex((evaluation) => evaluation.slot_key === cle);
   const moyenneMatiere = (matiereId) => {
     let total = 0;
     let coefficients = 0;
@@ -88,20 +94,31 @@ function BulletinEleve({ eleve, periode, onFermer, onEnregistre }) {
       total += (note * 20 / evaluation.bareme) * evaluation.coefficient;
       coefficients += evaluation.coefficient;
     });
-    return coefficients ? total / coefficients : null;
+    return { moyenne: coefficients ? total / coefficients : null, coefficients };
   };
   let totalGeneral = 0;
   let coefficientsGeneraux = 0;
   data.matieres.forEach((matiere) => {
-    const moyenne = moyenneMatiere(matiere.matiere_id);
+    const { moyenne, coefficients } = moyenneMatiere(matiere.matiere_id);
     if (moyenne == null) return;
-    const coeff = data.evaluations
-      .filter((evaluation, i) => evaluation.matiere_id === matiere.matiere_id && lignes[i]?.note !== '')
-      .reduce((sum, evaluation) => sum + evaluation.coefficient, 0);
-    totalGeneral += moyenne * coeff;
-    coefficientsGeneraux += coeff;
+    totalGeneral += moyenne * coefficients;
+    coefficientsGeneraux += coefficients;
   });
   const moyenneGenerale = coefficientsGeneraux ? totalGeneral / coefficientsGeneraux : null;
+  const nombreText = (valeur) => valeur == null ? '-' : valeur.toFixed(2).replace('.', ',');
+  const rangMatiere = (matiereId, moyenne) => {
+    if (moyenne == null) return null;
+    const resultats = classeLignes
+      .map((ligne) => ({
+        id: ligne.id,
+        moyenne: ligne.id === eleve.id
+          ? moyenne
+          : ligne.moyennes.find((m) => m.matiere_id === matiereId)?.moyenne,
+      }))
+      .filter((ligne) => ligne.moyenne != null)
+      .sort((a, b) => b.moyenne - a.moyenne);
+    return resultats.findIndex((ligne) => ligne.id === eleve.id) + 1;
+  };
 
   return (
     <Formulaire
@@ -116,55 +133,74 @@ function BulletinEleve({ eleve, periode, onFermer, onEnregistre }) {
       }}
     >
       <p className="aide">{eleve.classe} · Matricule {eleve.matricule}</p>
-      {data.evaluations.length ? (
+      {data.matieres.length ? (
         <>
           <div className="defilement">
-            <table className="saisie grille-notes bulletin-detail">
+            <table className="saisie bulletin-eleve-grille">
               <thead>
                 <tr>
                   <th>Matière</th>
-                  <th>Type</th>
-                  <th>Évaluation / examen</th>
-                  <th>Note / barème</th>
-                  <th>Coeff.</th>
+                  <th>SEQ1</th>
+                  <th>SEQ2</th>
+                  <th>COMP</th>
+                  <th>MOY</th>
+                  <th>COEF</th>
+                  <th>TOTAL</th>
+                  <th>RANG</th>
                   <th>Appréciation</th>
-                  <th>Moyenne matière</th>
                 </tr>
               </thead>
               <tbody>
-                {data.evaluations.map((evaluation, index) => {
-                  const valeur = lignes[index]?.note;
-                  const note = Number(valeur);
-                  const auDessus = valeur !== '' && Number.isFinite(note) && note / evaluation.bareme > 0.5;
-                  const enDessous = valeur !== '' && Number.isFinite(note) && note / evaluation.bareme < 0.5;
-                  const moyenne = moyenneMatiere(evaluation.matiere_id);
+                {data.matieres.map((matiere) => {
+                  const evaluation1 = matiere.evaluations.find((e) => e.nature === 'evaluation' && e.slot_index === 1);
+                  const evaluation2 = matiere.evaluations.find((e) => e.nature === 'evaluation' && e.slot_index === 2);
+                  const examen = matiere.evaluations.find((e) => e.nature === 'examen' && e.slot_index === 1);
+                  const evaluations = [evaluation1, evaluation2, examen];
+                  const indicies = evaluations.map((evaluation) => evaluation ? indexEvaluation(evaluation.slot_key) : -1);
+                  const { moyenne, coefficients } = moyenneMatiere(matiere.matiere_id);
+                  const rang = rangMatiere(matiere.matiere_id, moyenne);
+                  const indexAppreciation = indicies.find((index) => index >= 0);
                   return (
-                    <tr key={evaluation.id}>
-                      <td><strong>{evaluation.matiere}</strong></td>
-                      <td>{evaluation.nature === 'examen' ? 'Examen' : 'Évaluation'}</td>
-                      <td>{evaluation.titre}<br /><small>{dateCourte(evaluation.date_evaluation)}</small></td>
-                      <td>
-                        <input
-                          className={auDessus ? 'note-superieure' : enDessous ? 'note-inferieure' : ''}
-                          type="number"
-                          min="0"
-                          max={evaluation.bareme}
-                          step="0.25"
-                          value={valeur ?? ''}
-                          onChange={(e) => modifier(index, 'note', e.target.value)}
-                          aria-label={`${evaluation.nature === 'examen' ? 'Examen' : 'Évaluation'} ${evaluation.titre}, ${evaluation.matiere}`}
-                        /> / {evaluation.bareme}
-                      </td>
-                      <td className="centre">{evaluation.coefficient}</td>
-                      <td>
-                        <input
-                          className="appreciation"
-                          value={lignes[index]?.appreciation ?? ''}
-                          onChange={(e) => modifier(index, 'appreciation', e.target.value)}
-                          aria-label={`Appréciation ${evaluation.titre}, ${evaluation.matiere}`}
-                        />
-                      </td>
+                    <tr key={matiere.matiere_id}>
+                      <td><strong>{matiere.matiere}</strong></td>
+                      {evaluations.map((evaluation, slot) => {
+                        const index = indicies[slot];
+                        if (!evaluation || index < 0) return <td key={slot} className="centre">-</td>;
+                        const valeur = lignes[index]?.note ?? '';
+                        const note = Number(valeur);
+                        const auDessus = valeur !== '' && Number.isFinite(note) && note / evaluation.bareme > 0.5;
+                        const enDessous = valeur !== '' && Number.isFinite(note) && note / evaluation.bareme < 0.5;
+                        return (
+                          <td key={slot} className="centre">
+                            <input
+                              className={auDessus ? 'note-superieure' : enDessous ? 'note-inferieure' : ''}
+                              type="number"
+                              min="0"
+                              max={evaluation.bareme}
+                              step="0.25"
+                              placeholder="-"
+                              value={valeur}
+                              onChange={(e) => modifier(index, 'note', e.target.value)}
+                              aria-label={`${evaluation.libelle}, ${matiere.matiere}, note sur ${evaluation.bareme}`}
+                            />
+                          </td>
+                        );
+                      })}
                       <td className="centre">{moyenneText(moyenne)}</td>
+                      <td className="centre">{coefficients || '-'}</td>
+                      <td className="centre">{coefficients ? nombreText(moyenne * coefficients) : '-'}</td>
+                      <td className="centre">{rang ? `${rang} / ${classeLignes.length}` : '-'}</td>
+                      <td>
+                        {indexAppreciation >= 0 ? (
+                          <input
+                            className="appreciation"
+                            placeholder="-"
+                            value={lignes[indexAppreciation]?.appreciation ?? ''}
+                            onChange={(e) => modifier(indexAppreciation, 'appreciation', e.target.value)}
+                            aria-label={`Appréciation ${matiere.matiere}`}
+                          />
+                        ) : '-'}
+                      </td>
                     </tr>
                   );
                 })}
@@ -173,10 +209,10 @@ function BulletinEleve({ eleve, periode, onFermer, onEnregistre }) {
           </div>
           <p className="bulletin-moyenne">
             Moyenne générale : <strong>{moyenneText(moyenneGenerale)}</strong>
-            <span className="aide"> · Vert : au-dessus de 10/20 · Rouge : en dessous de 10/20</span>
+            <span className="aide"> · Rang : calculé parmi les élèves ayant une moyenne · Vert : au-dessus de 10/20 · Rouge : en dessous de 10/20</span>
           </p>
         </>
-      ) : <Vide titre="Aucune note pour cette période"><p>Ajoutez des évaluations ou des examens pour cette classe et cette période.</p></Vide>}
+      ) : <Vide titre="Aucune matière pour cette période"><p>Ajoutez les matières au programme de la classe.</p></Vide>}
     </Formulaire>
   );
 }
@@ -277,11 +313,18 @@ export default function Notes() {
 
   const bulletinColumns = bulletin.data ? [
     { titre: 'Élève', rendu: (e) => <><strong>{e.nom}</strong> {e.prenom}</> },
-    ...bulletin.data.matieres.map((m) => ({
-      titre: m.nom,
-      classe: 'centre',
-      rendu: (e) => moyenneText(e.moyennes.find((x) => x.matiere_id === m.id)?.moyenne),
-    })),
+    ...bulletin.data.matieres.flatMap((m) => [
+      ...m.evaluations.map((evaluation) => ({
+        titre: `${m.nom} · ${evaluation.libelle}`,
+        classe: 'centre',
+        rendu: (e) => moyenneText(e.notes_evaluations[evaluation.cle]),
+      })),
+      {
+        titre: `${m.nom} · Moyenne`,
+        classe: 'centre',
+        rendu: (e) => moyenneText(e.moyennes.find((x) => x.matiere_id === m.id)?.moyenne),
+      },
+    ]),
     { titre: 'Moyenne générale', classe: 'droite', rendu: (e) => <strong>{moyenneText(e.moyenne_generale)}</strong> },
   ] : [];
 
@@ -384,6 +427,7 @@ export default function Notes() {
         <BulletinEleve
           eleve={bulletinEleve}
           periode={periode}
+          classeLignes={bulletin.data?.lignes ?? []}
           onFermer={() => setBulletinEleve(null)}
           onEnregistre={async () => {
             await bulletin.recharger();

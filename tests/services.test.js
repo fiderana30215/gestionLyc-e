@@ -110,7 +110,38 @@ test('notes : évaluations, saisie, barème, coefficients et bulletin', () => {
   assert.deepEqual(bulletin.lignes.map((ligne) => ligne.moyenne_generale), [9, 15]);
   assert.equal(appeler(db, 'notes.evaluations.lister', { classe_id: classe })[0].notes_saisies, 2);
   const detail = appeler(db, 'notes.eleve.bulletin', { eleve_id: eleve, periode: 'Trimestre 1' });
-  assert.equal(detail.evaluations[0].nature, 'examen');
+  assert.equal(detail.evaluations.find((ligne) => !ligne.defaut).nature, 'examen');
+});
+
+test('bulletin : affiche les évaluations par défaut et les notes absentes', () => {
+  const { db, maths, classe, eleve } = petiteEcole();
+  appeler(db, 'programme.enregistrer', {
+    classe_id: classe,
+    lignes: [{ matiere_id: maths, heures: 5 }],
+  });
+  const evaluation = appeler(db, 'notes.evaluation.enregistrer', {
+    classe_id: classe,
+    matiere_id: maths,
+    nature: 'evaluation',
+    periode: 'Trimestre 1',
+    titre: 'Contrôle',
+    date_evaluation: '2026-11-21',
+  });
+
+  let bulletin = appeler(db, 'notes.bulletin', { classe_id: classe, periode: 'Trimestre 1' });
+  assert.equal(bulletin.matieres[0].evaluations.length, 3);
+  assert.deepEqual(bulletin.matieres[0].evaluations.map((colonne) => colonne.libelle), [
+    'Évaluation 1', 'Évaluation 2', 'Examen',
+  ]);
+  assert.deepEqual(Object.values(bulletin.lignes[0].notes_evaluations), [null, null, null]);
+  assert.equal(bulletin.lignes[0].moyenne_generale, null);
+
+  appeler(db, 'notes.notes.enregistrer', {
+    evaluation_id: evaluation,
+    lignes: [{ eleve_id: eleve, note: 12 }],
+  });
+  bulletin = appeler(db, 'notes.bulletin', { classe_id: classe, periode: 'Trimestre 1' });
+  assert.deepEqual(Object.values(bulletin.lignes[0].notes_evaluations), [12, null, null]);
 });
 
 test('bulletin élève : lecture et modification depuis la fiche élève', () => {
@@ -130,8 +161,12 @@ test('bulletin élève : lecture et modification depuis la fiche élève', () =>
     lignes: [{ evaluation_id: evaluation, note: 12, appreciation: 'Peut mieux faire' }],
   });
   const bulletin = appeler(db, 'notes.eleve.bulletin', { eleve_id: eleve, periode: 'Trimestre 1' });
-  assert.equal(bulletin.evaluations[0].note, 12);
-  assert.equal(bulletin.evaluations[0].appreciation, 'Peut mieux faire');
+  const evaluationBulletin = bulletin.evaluations.find((ligne) => ligne.id === evaluation);
+  assert.equal(evaluationBulletin.note, 12);
+  assert.equal(evaluationBulletin.appreciation, 'Peut mieux faire');
+  assert.deepEqual(bulletin.matieres[0].evaluations.map((ligne) => ligne.libelle), [
+    'Évaluation 1', 'Évaluation 2', 'Examen',
+  ]);
   assert.equal(bulletin.moyenne_generale, 12);
 
   appeler(db, 'notes.eleve.enregistrer', {
@@ -140,8 +175,37 @@ test('bulletin élève : lecture et modification depuis la fiche élève', () =>
     lignes: [{ evaluation_id: evaluation, note: 16, appreciation: 'Très bien' }],
   });
   const modifie = appeler(db, 'notes.eleve.bulletin', { eleve_id: eleve, periode: 'Trimestre 1' });
-  assert.equal(modifie.evaluations[0].note, 16);
-  assert.equal(modifie.evaluations[0].appreciation, 'Très bien');
+  const evaluationModifiee = modifie.evaluations.find((ligne) => ligne.id === evaluation);
+  assert.equal(evaluationModifiee.note, 16);
+  assert.equal(evaluationModifiee.appreciation, 'Très bien');
+});
+
+test('bulletin élève : enregistre une note dans une évaluation par défaut', () => {
+  const { db, maths, classe, eleve } = petiteEcole();
+  appeler(db, 'programme.enregistrer', {
+    classe_id: classe,
+    lignes: [{ matiere_id: maths, heures: 5 }],
+  });
+  let bulletin = appeler(db, 'notes.eleve.bulletin', { eleve_id: eleve, periode: 'Trimestre 1' });
+  const evaluationDefaut = bulletin.evaluations.find((ligne) => ligne.libelle === 'Évaluation 1');
+  assert.equal(evaluationDefaut.defaut, true);
+
+  appeler(db, 'notes.eleve.enregistrer', {
+    eleve_id: eleve,
+    periode: 'Trimestre 1',
+    lignes: bulletin.evaluations.map((ligne) => ({
+      evaluation_id: ligne.id,
+      defaut: ligne.defaut,
+      matiere_id: ligne.matiere_id,
+      nature: ligne.nature,
+      slot_index: ligne.slot_index,
+      note: ligne.slot_key === evaluationDefaut.slot_key ? 14 : '',
+      appreciation: '',
+    })),
+  });
+  bulletin = appeler(db, 'notes.eleve.bulletin', { eleve_id: eleve, periode: 'Trimestre 1' });
+  assert.equal(bulletin.evaluations.find((ligne) => ligne.id != null).note, 14);
+  assert.equal(get(db, 'SELECT COUNT(*) AS n FROM evaluations WHERE classe_id = ?', classe).n, 1);
 });
 
 test('salaires : vacataire calculé sur l’emploi du temps, fiche payée figée', () => {
