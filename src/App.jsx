@@ -182,7 +182,9 @@ export default function App() {
                     aria-current={route.page === id ? 'page' : undefined}
                     onClick={() => contexte.allerA(id)}
                   >
-                    <Icone size={18} aria-hidden="true" />
+                    <span className={`icone-menu icone-${id}`}>
+                      <Icone size={18} aria-hidden="true" />
+                    </span>
                     {libelle}
                   </button>
                 ))}

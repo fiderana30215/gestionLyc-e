@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, Building2, GraduationCap, Presentation, School, Users } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { useApp, useDonnees } from '../lib/contexte.jsx';
 import { EnTete, Bouton, Etiquette, Vide } from '../components/ui.jsx';
@@ -89,23 +89,28 @@ export default function TableauDeBord() {
       <Frise params={params} evenements={data.annee} onOuvrir={(mois) => allerA('agenda', { mois })} />
 
       <section className="reperes">
-        <button type="button" onClick={() => allerA('eleves')}>
+        <button type="button" className="repere-eleves" onClick={() => allerA('eleves')}>
+          <span className="repere-icone"><Users size={22} aria-hidden="true" /></span>
           <strong>{nombre(data.eleves.total)}</strong>
           <span>élèves inscrits, dont {data.eleves.filles} filles</span>
         </button>
-        <button type="button" onClick={() => allerA('eleves', { cycle: 'college' })}>
+        <button type="button" className="repere-college" onClick={() => allerA('eleves', { cycle: 'college' })}>
+          <span className="repere-icone"><School size={22} aria-hidden="true" /></span>
           <strong>{nombre(data.eleves.college)}</strong>
           <span>au collège</span>
         </button>
-        <button type="button" onClick={() => allerA('eleves', { cycle: 'lycee' })}>
+        <button type="button" className="repere-lycee" onClick={() => allerA('eleves', { cycle: 'lycee' })}>
+          <span className="repere-icone"><GraduationCap size={22} aria-hidden="true" /></span>
           <strong>{nombre(data.eleves.lycee)}</strong>
           <span>au lycée</span>
         </button>
-        <button type="button" onClick={() => allerA('professeurs')}>
+        <button type="button" className="repere-professeurs" onClick={() => allerA('professeurs')}>
+          <span className="repere-icone"><Presentation size={22} aria-hidden="true" /></span>
           <strong>{nombre(data.professeurs)}</strong>
           <span>professeurs en activité</span>
         </button>
-        <button type="button" onClick={() => allerA('classes')}>
+        <button type="button" className="repere-classes" onClick={() => allerA('classes')}>
+          <span className="repere-icone"><Building2 size={22} aria-hidden="true" /></span>
           <strong>{nombre(data.classes)}</strong>
           <span>classes</span>
         </button>

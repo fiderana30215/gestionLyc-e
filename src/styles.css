@@ -55,6 +55,27 @@ button:disabled { cursor: default; opacity: .5; }
 }
 .menu button:hover { background: var(--ardoise-clair); }
 .menu button[aria-current='page'] { background: var(--papier); color: var(--ardoise); font-weight: 700; }
+.icone-menu {
+  --relief-clair: #62a3f6;
+  --relief-fonce: #3159c7;
+  display: grid; flex: none; place-items: center; width: 34px; height: 34px;
+  border: 1px solid rgb(255 255 255 / .28); border-radius: 10px;
+  background: linear-gradient(145deg, var(--relief-clair), var(--relief-fonce));
+  box-shadow: inset 0 1px 1px rgb(255 255 255 / .48), inset 0 -2px 3px rgb(0 0 0 / .2), 0 3px 6px rgb(0 0 0 / .24);
+  color: #fff; transition: transform 160ms ease, box-shadow 160ms ease;
+}
+.icone-menu svg { filter: drop-shadow(0 1px 1px rgb(0 0 0 / .3)); }
+.menu button:hover .icone-menu { transform: translateY(-1px); box-shadow: inset 0 1px 1px rgb(255 255 255 / .55), inset 0 -2px 3px rgb(0 0 0 / .2), 0 5px 9px rgb(0 0 0 / .3); }
+.icone-eleves { --relief-clair: #b17af3; --relief-fonce: #7440c4; }
+.icone-professeurs { --relief-clair: #ff9a79; --relief-fonce: #d65054; }
+.icone-classes { --relief-clair: #50d1c5; --relief-fonce: #168b91; }
+.icone-notes { --relief-clair: #ffd76f; --relief-fonce: #dc9224; }
+.icone-edt { --relief-clair: #61c5f3; --relief-fonce: #2874bd; }
+.icone-agenda { --relief-clair: #fa88b2; --relief-fonce: #c84277; }
+.icone-annonces { --relief-clair: #ffb45e; --relief-fonce: #df672e; }
+.icone-ecolage { --relief-clair: #65d59a; --relief-fonce: #218353; }
+.icone-salaires { --relief-clair: #7bc8a7; --relief-fonce: #267c70; }
+.icone-parametres { --relief-clair: #83b9d6; --relief-fonce: #456c9b; }
 .menu .verrouiller { color: #b4ccc8; font-size: .92rem; }
 .contenu { display: flex; flex-direction: column; padding: 22px 28px 16px; min-width: 0; }
 .contenu > * { flex-shrink: 0; }
@@ -73,14 +94,18 @@ button:disabled { cursor: default; opacity: .5; }
   display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 7px 13px;
   background: var(--blanc); border: 1px solid #a9bfbc; border-radius: 5px; font-weight: 600; white-space: nowrap;
 }
+.bouton > svg { color: var(--bleu); filter: drop-shadow(0 1px 1px rgb(36 87 166 / .25)); }
 .bouton:hover:not(:disabled) { border-color: var(--bleu); color: var(--bleu); }
 .bouton.primaire { background: var(--bleu); border-color: var(--bleu); color: var(--blanc); }
+.bouton.primaire > svg { color: inherit; }
 .bouton.primaire:hover:not(:disabled) { background: var(--bleu-fonce); color: var(--blanc); }
 .bouton.primaire.rouge { background: var(--rouge); border-color: var(--rouge); }
 .bouton.lien { background: none; border: 0; padding: 2px 4px; color: var(--bleu); text-decoration: underline; text-underline-offset: 3px; }
 .bouton.lien.rouge { color: var(--rouge); }
 .bouton-icone { display: inline-grid; place-items: center; width: 30px; height: 30px; background: none; border: 0; border-radius: 5px; color: var(--gris); }
+.bouton-icone > svg { color: var(--bleu); filter: drop-shadow(0 1px 1px rgb(36 87 166 / .2)); }
 .bouton-icone:hover:not(:disabled) { background: #e3ecea; color: var(--bleu); }
+.bouton-icone.danger > svg { color: var(--rouge); filter: drop-shadow(0 1px 1px rgb(181 54 32 / .2)); }
 .bouton-icone.danger:hover:not(:disabled) { color: var(--rouge); background: #f8e3df; }
 .actions-ligne { display: inline-flex; justify-content: flex-end; gap: 2px; }
 
@@ -200,12 +225,29 @@ dd { margin: 0; font-weight: 600; }
 .frise .marques { display: flex; gap: 3px; height: 9px; }
 .frise i { width: 9px; height: 9px; border-radius: 50%; box-shadow: 0 0 0 1.5px #e6efed; }
 
-.reperes { display: flex; flex-wrap: wrap; border-block: 2px solid var(--ardoise); margin-bottom: 16px; }
-.reperes button { flex: 1 1 150px; background: none; border: 0; border-left: 1px solid var(--ligne); padding: 10px 16px; text-align: left; }
-.reperes button:first-child { border-left: 0; flex-grow: 1.5; }
-.reperes button:hover { background: var(--blanc); }
-.reperes strong { display: block; font: 700 2rem var(--titre); }
-.reperes span { color: var(--gris); }
+.reperes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.reperes button {
+  display: grid; grid-template-columns: 42px minmax(0, 1fr); align-items: center; gap: 0 11px;
+  min-width: 0; padding: 13px; text-align: left; background: var(--blanc); border: 1px solid var(--ligne);
+  border-radius: 10px; box-shadow: 0 2px 6px rgb(22 38 43 / .06);
+  transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease;
+}
+.reperes button:hover { transform: translateY(-2px); border-color: #b7c9e5; box-shadow: 0 7px 16px rgb(22 38 43 / .12); }
+.repere-icone {
+  --repere-clair: #62a3f6;
+  --repere-fonce: #3159c7;
+  display: grid; grid-row: 1 / 3; place-items: center; width: 42px; height: 42px;
+  border-radius: 12px; background: linear-gradient(145deg, var(--repere-clair), var(--repere-fonce));
+  box-shadow: inset 0 1px 1px rgb(255 255 255 / .55), inset 0 -2px 3px rgb(0 0 0 / .18), 0 3px 6px rgb(0 0 0 / .16);
+  color: #fff;
+}
+.repere-eleves .repere-icone { --repere-clair: #65a7f5; --repere-fonce: #3158bd; }
+.repere-college .repere-icone { --repere-clair: #61d0c0; --repere-fonce: #218875; }
+.repere-lycee .repere-icone { --repere-clair: #b17af3; --repere-fonce: #7440c4; }
+.repere-professeurs .repere-icone { --repere-clair: #ffad68; --repere-fonce: #da6938; }
+.repere-classes .repere-icone { --repere-clair: #fa88b2; --repere-fonce: #c84277; }
+.reperes strong { display: block; font: 700 1.7rem/1.1 var(--titre); }
+.reperes button > span:last-child { color: var(--gris); font-size: .88rem; line-height: 1.25; }
 
 .alertes { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
 .alertes button { display: flex; gap: 8px; align-items: center; background: #fcedc2; border: 1px solid #e5bd52; color: #5f4000; border-radius: 5px; padding: 7px 12px; }
@@ -315,6 +357,21 @@ table.semaine { table-layout: fixed; }
   .agenda aside { position: static; max-height: none; }
 }
 
+@media (max-width: 1100px) {
+  .reperes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (max-width: 600px) {
+  .reperes { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .reperes button { grid-template-columns: 36px minmax(0, 1fr); gap: 0 8px; padding: 10px; }
+  .repere-icone { width: 36px; height: 36px; border-radius: 10px; }
+}
+
+@media (max-width: 390px) {
+  .reperes { grid-template-columns: 1fr; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   * { scroll-behavior: auto !important; }
+  .icone-menu, .reperes button { transition: none; }
 }
